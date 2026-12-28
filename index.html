@@ -591,6 +591,29 @@
         const DEFAULT_PUDY_MEALS = [
             {
                 id: 'pudy_1',
+                country: 'Alemania',
+                flag: '🇩🇪',
+                continent: 'europa',
+                moment: 'comida',
+                name: 'Schnitzel con patatas',
+                name_en: 'German Schnitzel with Potatoes',
+                desc: 'Clásico alemán crujiente con guarnición de patata.',
+                desc_en: 'Crispy German classic served with potatoes.',
+                time: 30,
+                servings: 4,
+                isVegan: false,
+                allergens: ['gluten', 'egg'],
+                rawIngredients: [
+                    { quantity: 4, unit: 'filetes', name: 'lomo o pollo' },
+                    { quantity: 2, unit: 'uds', name: 'huevo' },
+                    { quantity: 100, unit: 'g', name: 'pan rallado' }
+                ],
+                stepsObj: [
+                    { text: 'Empana los filetes y fríe hasta dorar.', minutes: 15 }
+                ]
+            },
+            {
+                id: 'pudy_2',
                 country: 'España',
                 flag: '🇪🇸',
                 continent: 'europa',
@@ -614,7 +637,7 @@
                 ]
             },
             {
-                id: 'pudy_2',
+                id: 'pudy_3',
                 country: 'Japón',
                 flag: '🇯🇵',
                 continent: 'asia',
@@ -635,29 +658,6 @@
                 stepsObj: [
                     { text: 'Dora los dados de tofu y añade las verduras cortadas.', minutes: 10 },
                     { text: 'Incorpora la salsa de soja y saltea un par de minutos.', minutes: 5 }
-                ]
-            },
-            {
-                id: 'pudy_3',
-                country: 'México',
-                flag: '🇲🇽',
-                continent: 'america',
-                moment: 'picoteo',
-                name: 'Guacamole fresco con cilantro y lima',
-                name_en: 'Fresh Guacamole with Cilantro & Lime',
-                desc: 'Preparación fresca con aguacate, tomate, cebolla morada y lima.',
-                desc_en: 'Fresh dip with avocado, tomato, red onion, and lime.',
-                time: 10,
-                servings: 4,
-                isVegan: true,
-                allergens: [],
-                rawIngredients: [
-                    { quantity: 3, unit: 'uds', name: 'aguacate' },
-                    { quantity: 1, unit: 'ud', name: 'tomate' },
-                    { quantity: 1, unit: 'ud', name: 'lima' }
-                ],
-                stepsObj: [
-                    { text: 'Aplasta el aguacate y mezcla con tomate picado, lima y sal.', minutes: 10 }
                 ]
             }
         ];
@@ -836,9 +836,22 @@
         };
 
         const COUNTRY_STEM_ALIASES = {
-            'espana': ['Espana', 'España', 'Espa¤a'],
-            'estados unidos': ['Estados Unidos', 'Estados unidos', 'EE. UU.', 'EEUU']
+            'espana': 'espana',
+            'estados unidos': 'estados unidos',
+            'eeuu': 'estados unidos',
+            'ee. uu.': 'estados unidos'
         };
+
+        function normalizeCountrySlug(country) {
+            const slug = String(country || '')
+                .trim()
+                .toLowerCase()
+                .replace(/¤/g, 'n')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ');
+            return COUNTRY_STEM_ALIASES[slug] || slug;
+        }
 
         function setBlackFallback(imgEl) {
             if (!imgEl) return;
@@ -848,66 +861,26 @@
             imgEl.classList.remove('hidden');
         }
 
-        function normalizeCountryPhotoName(country) {
-            return String(country || '')
-                .trim()
-                .replace(/¤/g, 'n')
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '')
-                .replace(/\s+/g, ' ');
-        }
-
-        function getCountryStemVariants(country) {
-            const normBase = normalizeCountryPhotoName(country);
-            if (!normBase) return [];
-            const key = normBase.toLowerCase();
-            const rawSet = new Set([
-                String(country || '').trim(),
-                normBase,
-                String(country || '').trim().replace(/ñ/g, '¤').replace(/Ñ/g, '¤')
-            ]);
-            if (COUNTRY_STEM_ALIASES[key]) {
-                COUNTRY_STEM_ALIASES[key].forEach(v => {
-                    rawSet.add(v);
-                    rawSet.add(normalizeCountryPhotoName(v));
-                });
-            }
-            return Array.from(rawSet).filter(Boolean);
-        }
-
         function getPhotoCandidates(recipeOrCountry, isPlantBased) {
             const isObj = recipeOrCountry && typeof recipeOrCountry === 'object';
-            const explicitUrl = isObj ? (recipeOrCountry.image || recipeOrCountry.photo || '') : '';
+            const explicitUrl = isObj ? String(recipeOrCountry.image || recipeOrCountry.photo || '').trim() : '';
             const country = isObj ? (recipeOrCountry.country || '') : (recipeOrCountry || '');
 
             const list = [];
-            if (explicitUrl) list.push(String(explicitUrl).trim());
+            if (explicitUrl) list.push(explicitUrl);
 
-            const stems = getCountryStemVariants(country);
-            if (stems.length) {
-                const exts = ['jfif', 'jpg', 'jpeg', 'png', 'webp', 'JPG'];
-                const pushStemsWithExts = (targetStems) => {
-                    targetStems.forEach(st => {
-                        exts.forEach(ext => {
-                            const path = `photos/${st}.${ext}`;
-                            if (!list.includes(path)) list.push(path);
-                        });
-                    });
-                };
-
+            const slug = normalizeCountrySlug(country);
+            if (slug) {
+                const stem = isPlantBased ? `${slug}V` : slug;
+                const exts = ['jfif', 'jpg', 'jpeg', 'png', 'webp'];
+                exts.forEach(ext => {
+                    const p = `photos/${stem}.${ext}`;
+                    if (!list.includes(p)) list.push(p);
+                });
                 if (isPlantBased) {
-                    const veganStems = [];
-                    stems.forEach(st => {
-                        if (st.toLowerCase().endsWith('v')) veganStems.push(st);
-                        else {
-                            veganStems.push(`${st}V`);
-                            veganStems.push(`${st}v`);
-                        }
-                    });
-                    pushStemsWithExts(veganStems);
+                    const pVeganLower = `photos/${slug}v.jfif`;
+                    if (!list.includes(pVeganLower)) list.push(pVeganLower);
                 }
-
-                pushStemsWithExts(stems);
             }
 
             if (!list.length) list.push(BLACK_PLACEHOLDER_SRC);
@@ -940,9 +913,11 @@
                     setBlackFallback(imgEl);
                     return;
                 }
-                const list = JSON.parse(decodeURIComponent(raw));
+                const list = raw.trim().startsWith('[')
+                    ? JSON.parse(raw)
+                    : JSON.parse(decodeURIComponent(raw));
                 const nextIdx = (parseInt(imgEl.dataset.photoIdx || '0', 10) || 0) + 1;
-                if (nextIdx < list.length) {
+                if (Array.isArray(list) && nextIdx < list.length) {
                     imgEl.dataset.photoIdx = String(nextIdx);
                     imgEl.src = list[nextIdx];
                 } else {
@@ -1599,7 +1574,7 @@
             const modalPhoto = document.getElementById('recipeModalPhoto');
             const candidates = getPhotoCandidates(m, m.isPlantBased);
             if (modalPhoto) {
-                modalPhoto.dataset.photoCandidates = JSON.stringify(candidates);
+                modalPhoto.dataset.photoCandidates = encodeURIComponent(JSON.stringify(candidates));
                 modalPhoto.dataset.photoIdx = '0';
                 modalPhoto.dataset.photoFallback = '0';
                 modalPhoto.alt = m.name;
@@ -2499,4 +2474,3 @@
     </script>
 </body>
 </html>
-```[cite: 9]
